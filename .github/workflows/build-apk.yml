@@ -1,4 +1,4 @@
-name: Build & Release PajoheshNegar v1.0 Signed APK
+name: Build & Release PajoheshNegar v2.0 Signed APK
 
 on:
   push:
@@ -49,123 +49,24 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Configure Store Manifest, Gradle & Icons (v1.0)
+      - name: Inject NativeFileExportPlugin, FileProvider, Gradle & Icons (v2.0)
         working-directory: project
         run: |
           python3 - << 'PY'
           import os, re, shutil
 
-          # 1. Patch android/app/build.gradle (versionCode 1 + versionName 1.0)
-          gradle_path = "android/app/build.gradle"
-          with open(gradle_path, "r", encoding="utf-8") as f:
-              g = f.read()
+          pkg_dir = "android/app/src/main/java/ir/ehsan/pajoheshnegar"
+          os.makedirs(pkg_dir, exist_ok=True)
+          if os.path.exists("native/NativeFileExportPlugin.java"):
+              shutil.copy2("native/NativeFileExportPlugin.java", os.path.join(pkg_dir, "NativeFileExportPlugin.java"))
 
-          g = re.sub(r"versionCode\s+\d+", "versionCode 1", g)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "1.0"', g)
-
-          with open(gradle_path, "w", encoding="utf-8") as f:
-              f.write(g)
-
-          # 2. Ensure compileSdkVersion / targetSdkVersion = 35 and minSdkVersion = 24
-          vars_path = "android/variables.gradle"
-          if os.path.exists(vars_path):
-              with open(vars_path, "r", encoding="utf-8") as f:
-                  v = f.read()
-              v = re.sub(r"minSdkVersion\s*=\s*\d+", "minSdkVersion = 24", v)
-              v = re.sub(r"compileSdkVersion\s*=\s*\d+", "compileSdkVersion = 35", v)
-              v = re.sub(r"targetSdkVersion\s*=\s*\d+", "targetSdkVersion = 35", v)
-              with open(vars_path, "w", encoding="utf-8") as f:
-                  f.write(v)
-
-          # 3. Clean store-compliant AndroidManifest.xml permissions
-          manifest_path = "android/app/src/main/AndroidManifest.xml"
-          if os.path.exists(manifest_path):
-              with open(manifest_path, "r", encoding="utf-8") as f:
-                  m = f.read()
-              perms = [
-                  '    <uses-permission android:name="android.permission.INTERNET" />',
-              ]
-              for p in perms:
-                  pname = re.search(r'android:name="([^"]+)"', p).group(1)
-                  if pname not in m:
-                      m = m.replace("</manifest>", p + "\n</manifest>")
-              with open(manifest_path, "w", encoding="utf-8") as f:
-                  f.write(m)
-
-          # 4. Copy icon.png & splash.png if present
-          res_dir = "android/app/src/main/res"
-          if os.path.exists("resources/icon.png"):
-              for mip in ["mipmap-mdpi", "mipmap-hdpi", "mipmap-xhdpi", "mipmap-xxhdpi", "mipmap-xxxhdpi"]:
-                  d = os.path.join(res_dir, mip)
-                  os.makedirs(d, exist_ok=True)
-                  shutil.copy2("resources/icon.png", os.path.join(d, "ic_launcher.png"))
-                  shutil.copy2("resources/icon.png", os.path.join(d, "ic_launcher_round.png"))
-                  shutil.copy2("resources/icon.png", os.path.join(d, "ic_launcher_foreground.png"))
-          if os.path.exists("resources/splash.png"):
-              d = os.path.join(res_dir, "drawable")
-              os.makedirs(d, exist_ok=True)
-              shutil.copy2("resources/splash.png", os.path.join(d, "splash.png"))
-
-          print("PajoheshNegar v1.0 store-ready config applied.")
-          PY
-
-      - name: Sync Capacitor assets
-        working-directory: project
-        run: npx cap sync android
-
-      - name: Prepare Release Keystore (Secrets or auto-generated RSA-2048)
-        id: keystore
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          KS_PATH="$GITHUB_WORKSPACE/pajoheshnegar-release.jks"
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "Using repository release keystore from GitHub Secrets."
-            echo "$KEYSTORE_BASE64" | base64 -d > "$KS_PATH"
-            echo "KS_PASS=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "KS_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-            echo "KEY_PASS=$KEY_PASSWORD" >> "$GITHUB_ENV"
-          else
-            echo "Secrets not configured; generating valid RSA-2048 release keystore for signed APK."
-            keytool -genkeypair -v \
-              -keystore "$KS_PATH" \
-              -alias pajoheshnegar \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass PajoheshNegar2026! -keypass PajoheshNegar2026! \
-              -dname "CN=PajoheshNegar, OU=Mobile, O=Ehsan Shamsi, L=Tehran, S=Tehran, C=IR"
-            echo "KS_PASS=PajoheshNegar2026!" >> "$GITHUB_ENV"
-            echo "KS_ALIAS=pajoheshnegar" >> "$GITHUB_ENV"
-            echo "KEY_PASS=PajoheshNegar2026!" >> "$GITHUB_ENV"
-          fi
-          echo "KS_PATH=$KS_PATH" >> "$GITHUB_ENV"
-
-      - name: Build Signed Release APK with Gradle
-        working-directory: project/android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon \
-            -Pandroid.injected.signing.store.file="$KS_PATH" \
-            -Pandroid.injected.signing.store.password="$KS_PASS" \
-            -Pandroid.injected.signing.key.alias="$KS_ALIAS" \
-            -Pandroid.injected.signing.key.password="$KEY_PASS"
-
-      - name: Rename Signed Release APK
-        run: |
-          cp project/android/app/build/outputs/apk/release/app-release.apk PajoheshNegar-v1.0-release.apk
-          ls -lh PajoheshNegar-v1.0-release.apk
-
-      - name: Publish Signed Release APK directly to GitHub Releases
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0-${{ github.run_number }}
-          name: پژوهش‌نگار (PajoheshNegar) v1.0 Release (Build #${{ github.run_number }})
-          body: |
-            پژوهش‌نگار | ScholarWrite Mobile v1.0 — نسخه امضاشده Release آماده انتشار در کافه‌بازار و مایکت
-            - نام بسته: ir.ehsan.pajoheshnegar (versionCode 1 / versionName 1.0 / targetSdk 35)
-            - ۳ تم کامل (کربن کهربایی، کاغذی مجلات علمی، سرمه‌ای شیشه‌ای)
-            - ویرایشگر کامل مقاله، مدیریت منابع و ارجاعات، تحلیل کیفیت و خروجی چندفرمتی
-            - پژوهش‌نگار | ایده و تولید احسان شمسی
-          files: PajoheshNegar-v1.0-release.apk
+          # 1. Register NativeFileExportPlugin in MainActivity.java
+          main_act = os.path.join(pkg_dir, "MainActivity.java")
+          if os.path.exists(main_act):
+              with open(main_act, "r", encoding="utf-8") as f:
+                  src = f.read()
+              if "registerPlugin(NativeFileExportPlugin.class)" not in src:
+                  if "onCreate" not in src:
+                      src = src.replace(
+                          "public class MainActivity extends BridgeActivity {}",
+                          "import android.os.Bundle;\n\npublic class MainActivity extends BridgeActivity {\n  @Override\n  public void onCreate(Bundle savedInstanceState) {\n    registerPlugin(NativeFileExportPlugin
