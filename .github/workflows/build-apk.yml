@@ -1,4 +1,4 @@
-name: Build & Release PajoheshNegar v3.0 Signed APK
+name: Build & Release PajoheshNegar v3.1 Signed APK
 
 on:
   push:
@@ -49,7 +49,7 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Inject Plugin, FileProvider & Gradle (v3.0)
+      - name: Inject Plugin, FileProvider & Gradle (v3.1)
         working-directory: project
         run: |
           cat << 'EOF' > patch_android.py
@@ -89,8 +89,8 @@ jobs:
 
           gp = "android/app/build.gradle"
           g = open(gp, "r", encoding="utf-8").read()
-          g = re.sub(r"versionCode\s+\d+", "versionCode 5", g)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "3.0"', g)
+          g = re.sub(r"versionCode\s+\d+", "versionCode 6", g)
+          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "3.1"', g)
           open(gp, "w", encoding="utf-8").write(g)
 
           vp = "android/variables.gradle"
@@ -154,7 +154,7 @@ jobs:
               os.makedirs(d, exist_ok=True)
               shutil.copy2("resources/splash.png", os.path.join(d, "splash.png"))
 
-          print("PajoheshNegar v3.0 patch OK")
+          print("PajoheshNegar v3.1 patch OK")
           EOF
           python3 patch_android.py
 
@@ -200,16 +200,16 @@ jobs:
 
       - name: Rename Signed Release APK
         run: |
-          cp project/android/app/build/outputs/apk/release/app-release.apk PajoheshNegar-v3.0-release.apk
-          ls -lh PajoheshNegar-v3.0-release.apk
+          cp project/android/app/build/outputs/apk/release/app-release.apk PajoheshNegar-v3.1-release.apk
+          ls -lh PajoheshNegar-v3.1-release.apk
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0-${{ github.run_number }}
-          name: PajoheshNegar v3.0 Release (Build #${{ github.run_number }})
+          tag_name: v3.1-${{ github.run_number }}
+          name: PajoheshNegar v3.1 Release (Build #${{ github.run_number }})
           body: |
-            پژوهش‌نگار | ScholarWrite Mobile v3.0 — نسخه امضاشده Release
-            - نام بسته: ir.ehsan.pajoheshnegar (versionCode 5 / versionName 3.0 / targetSdk 35)
+            پژوهش‌نگار | ScholarWrite Mobile v3.1 — نسخه امضاشده Release
+            - نام بسته: ir.ehsan.pajoheshnegar (versionCode 6 / versionName 3.1 / targetSdk 35)
             - پژوهش‌نگار | ایده و تولید احسان شمسی
-          files: PajoheshNegar-v3.0-release.apk
+          files: PajoheshNegar-v3.1-release.apk
