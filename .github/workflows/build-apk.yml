@@ -1,4 +1,4 @@
-name: Build Signed Release APK — PajoheshNegar v3.5
+name: Build Signed Release APK — PajoheshNegar v3.6
 
 on:
   push:
@@ -10,8 +10,8 @@ permissions:
 
 env:
   APP_NAME: PajoheshNegar
-  VERSION_NAME: "3.5"
-  VERSION_CODE: "10"
+  VERSION_NAME: "3.6"
+  VERSION_CODE: "11"
   PACKAGE_ID: ir.ehsan.pajoheshnegar
   COMPILE_SDK: "35"
   TARGET_SDK: "35"
@@ -53,7 +53,7 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Inject Native Plugins, FileProvider, Icons & Version 3.5 (code 10)
+      - name: Inject Native Plugins, FileProvider, Icons & Version 3.6 (code 11)
         run: |
           cat << 'EOF' > patch_android.py
           import os, re, shutil
@@ -69,8 +69,8 @@ jobs:
           bg = "android/app/build.gradle"
           if os.path.exists(bg):
               t = open(bg, "r", encoding="utf-8").read()
-              t = re.sub(r"versionCode\s+\d+", "versionCode 10", t)
-              t = re.sub(r'versionName\s+"[^"]+"', 'versionName "3.5"', t)
+              t = re.sub(r"versionCode\s+\d+", "versionCode 11", t)
+              t = re.sub(r'versionName\s+"[^"]+"', 'versionName "3.6"', t)
               open(bg, "w", encoding="utf-8").write(t)
 
           pkg_dir = "android/app/src/main/java/ir/ehsan/pajoheshnegar"
@@ -203,13 +203,13 @@ jobs:
       - name: Publish Signed APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.5-${{ github.run_number }}
-          name: "پژوهش‌نگار | ScholarWrite Mobile v3.5 (Build ${{ github.run_number }})"
+          tag_name: v3.6-${{ github.run_number }}
+          name: "پژوهش‌نگار | ScholarWrite Mobile v3.6 (Build ${{ github.run_number }})"
           body: |
-            نسخه **v3.5** (`versionCode 10`) از اپلیکیشن **پژوهش‌نگار** (`${{ env.PACKAGE_ID }}`).
-            اصلاح کامل کیفیت چاپی جداول و نمودارهای راست‌به‌چپ، حذف برچسب‌های اضافه و بریدگی نمودار، شماره‌گذاری یکپارچه جداول و نمودارها، اصلاح منابع انگلیسی و تراز وسط عنوان در خروجی Word به همراه پاکسازی خودکار متن و حفظ اصلاحات نسخه ۳.۴.
+            نسخه **v3.6** (`versionCode 11`) از اپلیکیشن **پژوهش‌نگار** (`${{ env.PACKAGE_ID }}`).
+            حذف کامل نمودارها و دیاگرام‌ها، نگه‌داشتن بخش جداول و داوری خودکار، ساخت ساده و دقیق جداول به تعداد دقیق انتخاب‌شده با شماره‌گذاری یکپارچه و حفظ کامل اصلاحات نسخه‌های قبلی.
             ایده و تولید احسان شمسی.
             آماده نصب و انتشار در کافه‌بازار و مایکت (`targetSdk 35`, `compileSdk 35`, `minSdk 24`).
-          files: dist/PajoheshNegar-v3.5-release.apk
+          files: dist/PajoheshNegar-v3.6-release.apk
           draft: false
           prerelease: false
