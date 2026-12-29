@@ -1,4 +1,4 @@
-name: Build & Release PajoheshNegar v3.1 Signed APK
+name: Build Signed Release APK — PajoheshNegar v3.2
 
 on:
   push:
@@ -8,208 +8,222 @@ on:
 permissions:
   contents: write
 
-jobs:
-  build-android-apk:
-    runs-on: ubuntu-latest
+env:
+  APP_NAME: PajoheshNegar
+  VERSION_NAME: "3.2"
+  VERSION_CODE: "7"
+  PACKAGE_ID: ir.ehsan.pajoheshnegar
+  ZIP_NAME: PajoheshNegar_Android_Project.zip
+  COMPILE_SDK: "35"
+  TARGET_SDK: "35"
+  MIN_SDK: "24"
 
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Auto-unzip project archive if present
+        run: |
+          if [ -f "$ZIP_NAME" ] && [ ! -f "package.json" ]; then
+            echo "Found $ZIP_NAME, extracting..."
+            unzip -o "$ZIP_NAME" -d .
+            if [ ! -f "package.json" ]; then
+              SUB=$(find . -maxdepth 2 -name "package.json" | head -n 1)
+              if [ -n "$SUB" ]; then
+                DIR=$(dirname "$SUB")
+                shopt -s dotglob
+                mv "$DIR"/* .
+                rmdir "$DIR" 2>/dev/null || true
+              fi
+            fi
+          fi
+          ls -la
+
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: "22"
 
       - name: Setup Java 21 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: "21"
 
-      - name: Unpack project ZIP if present
-        run: |
-          if [ -f "PajoheshNegar_Android_Project.zip" ]; then
-            mkdir -p project
-            unzip -o PajoheshNegar_Android_Project.zip -d project
-          else
-            mkdir -p project
-            cp -r . project/ 2>/dev/null || true
-          fi
-
-      - name: Install npm dependencies
-        working-directory: project
+      - name: Install Capacitor dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Add Capacitor Android platform
-        working-directory: project
+      - name: Add Android platform
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
           npx cap sync android
 
-      - name: Inject Plugin, FileProvider & Gradle (v3.1)
-        working-directory: project
+      - name: Inject Native Plugins, FileProvider, Icons & Version 3.2 (code 7)
         run: |
           cat << 'EOF' > patch_android.py
           import os, re, shutil
 
-          pkg = "android/app/src/main/java/ir/ehsan/pajoheshnegar"
-          os.makedirs(pkg, exist_ok=True)
-          src_plugin = "native/NativeFileExportPlugin.java"
-          if os.path.exists(src_plugin):
-              shutil.copy2(src_plugin, os.path.join(pkg, "NativeFileExportPlugin.java"))
+          vg = "android/variables.gradle"
+          if os.path.exists(vg):
+              t = open(vg, "r", encoding="utf-8").read()
+              t = re.sub(r"minSdkVersion\s*=\s*\d+", "minSdkVersion = 24", t)
+              t = re.sub(r"compileSdkVersion\s*=\s*\d+", "compileSdkVersion = 35", t)
+              t = re.sub(r"targetSdkVersion\s*=\s*\d+", "targetSdkVersion = 35", t)
+              open(vg, "w", encoding="utf-8").write(t)
 
-          main_act = os.path.join(pkg, "MainActivity.java")
-          if os.path.exists(main_act):
-              s = open(main_act, "r", encoding="utf-8").read()
-              if "NativeFileExportPlugin.class" not in s:
-                  new_cls = """package ir.ehsan.pajoheshnegar;
+          bg = "android/app/build.gradle"
+          if os.path.exists(bg):
+              t = open(bg, "r", encoding="utf-8").read()
+              t = re.sub(r"versionCode\s+\d+", "versionCode 7", t)
+              t = re.sub(r'versionName\s+"[^"]+"', 'versionName "3.2"', t)
+              open(bg, "w", encoding="utf-8").write(t)
 
-          import android.os.Bundle;
-          import com.getcapacitor.BridgeActivity;
+          pkg_dir = "android/app/src/main/java/ir/ehsan/pajoheshnegar"
+          os.makedirs(pkg_dir, exist_ok=True)
+          for pfile in ["NativeFileExportPlugin.java", "NativeLicensePlugin.java"]:
+              sp = os.path.join("native", pfile)
+              if os.path.exists(sp):
+                  shutil.copy2(sp, os.path.join(pkg_dir, pfile))
+                  print("Copied", pfile)
 
-          public class MainActivity extends BridgeActivity {
-            @Override
-            public void onCreate(Bundle savedInstanceState) {
-              registerPlugin(NativeFileExportPlugin.class);
-              super.onCreate(savedInstanceState);
-            }
-          }
-          """
-                  if "onCreate" not in s:
-                      s = new_cls
-                  else:
-                      s = s.replace(
-                          "super.onCreate(",
-                          "registerPlugin(NativeFileExportPlugin.class);\n    super.onCreate("
-                      )
-              open(main_act, "w", encoding="utf-8").write(s)
+          main_act = os.path.join(pkg_dir, "MainActivity.java")
+          lines = [
+              "package ir.ehsan.pajoheshnegar;",
+              "",
+              "import android.os.Bundle;",
+              "import com.getcapacitor.BridgeActivity;",
+              "",
+              "public class MainActivity extends BridgeActivity {",
+              "    @Override",
+              "    public void onCreate(Bundle savedInstanceState) {",
+              "        registerPlugin(NativeFileExportPlugin.class);",
+              "        registerPlugin(NativeLicensePlugin.class);",
+              "        super.onCreate(savedInstanceState);",
+              "    }",
+              "}",
+              ""
+          ]
+          open(main_act, "w", encoding="utf-8").write("\n".join(lines))
+          print("Wrote MainActivity.java cleanly")
 
-          gp = "android/app/build.gradle"
-          g = open(gp, "r", encoding="utf-8").read()
-          g = re.sub(r"versionCode\s+\d+", "versionCode 6", g)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "3.1"', g)
-          open(gp, "w", encoding="utf-8").write(g)
-
-          vp = "android/variables.gradle"
-          if os.path.exists(vp):
-              v = open(vp, "r", encoding="utf-8").read()
-              v = re.sub(r"minSdkVersion\s*=\s*\d+", "minSdkVersion = 24", v)
-              v = re.sub(r"compileSdkVersion\s*=\s*\d+", "compileSdkVersion = 35", v)
-              v = re.sub(r"targetSdkVersion\s*=\s*\d+", "targetSdkVersion = 35", v)
-              open(vp, "w", encoding="utf-8").write(v)
-
-          xdir = "android/app/src/main/res/xml"
-          os.makedirs(xdir, exist_ok=True)
-          fp = os.path.join(xdir, "file_paths.xml")
-          xml_txt = (
-              '<?xml version="1.0" encoding="utf-8"?>\n'
-              '<paths xmlns:android="http://schemas.android.com/apk/res/android">\n'
-              '  <cache-path name="exports" path="exports/" />\n'
-              '  <external-path name="dl" path="Download/PajoheshNegar/" />\n'
-              '  <files-path name="files" path="." />\n'
-              '</paths>\n'
-          )
-          open(fp, "w", encoding="utf-8").write(xml_txt)
+          xml_dir = "android/app/src/main/res/xml"
+          os.makedirs(xml_dir, exist_ok=True)
+          fp_lines = [
+              '<?xml version="1.0" encoding="utf-8"?>',
+              '<paths xmlns:android="http://schemas.android.com/apk/res/android">',
+              '    <cache-path name="exports" path="exports/" />',
+              '    <external-path name="downloads" path="Download/PajoheshNegar/" />',
+              '</paths>',
+              ''
+          ]
+          open(os.path.join(xml_dir, "file_paths.xml"), "w", encoding="utf-8").write("\n".join(fp_lines))
 
           mp = "android/app/src/main/AndroidManifest.xml"
           if os.path.exists(mp):
-              m = open(mp, "r", encoding="utf-8").read()
-              if "permission.INTERNET" not in m:
-                  m = m.replace(
-                      "</manifest>",
-                      '  <uses-permission android:name="android.permission.INTERNET" />\n</manifest>'
-                  )
-              if "WRITE_EXTERNAL_STORAGE" not in m:
-                  m = m.replace(
-                      "</manifest>",
-                      '  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n</manifest>'
-                  )
-              if "androidx.core.content.FileProvider" not in m:
-                  prov = (
-                      '    <provider\n'
-                      '      android:name="androidx.core.content.FileProvider"\n'
-                      '      android:authorities="${applicationId}.fileprovider"\n'
-                      '      android:exported="false"\n'
-                      '      android:grantUriPermissions="true">\n'
-                      '      <meta-data\n'
-                      '        android:name="android.support.FILE_PROVIDER_PATHS"\n'
-                      '        android:resource="@xml/file_paths" />\n'
-                      '    </provider>\n'
-                  )
-                  m = m.replace("</application>", prov + "  </application>")
-              open(mp, "w", encoding="utf-8").write(m)
+              mt = open(mp, "r", encoding="utf-8").read()
+              if "androidx.core.content.FileProvider" not in mt:
+                  prov = [
+                      '        <provider',
+                      '            android:name="androidx.core.content.FileProvider"',
+                      '            android:authorities="${applicationId}.fileprovider"',
+                      '            android:exported="false"',
+                      '            android:grantUriPermissions="true">',
+                      '            <meta-data',
+                      '                android:name="android.support.FILE_PROVIDER_PATHS"',
+                      '                android:resource="@xml/file_paths" />',
+                      '        </provider>',
+                      '    </application>'
+                  ]
+                  mt = mt.replace("</application>", "\n".join(prov), 1)
+                  open(mp, "w", encoding="utf-8").write(mt)
+                  print("Added FileProvider to AndroidManifest.xml")
 
-          rdir = "android/app/src/main/res"
-          if os.path.exists("resources/icon.png"):
-              for mip in ["mipmap-mdpi", "mipmap-hdpi", "mipmap-xhdpi", "mipmap-xxhdpi", "mipmap-xxxhdpi"]:
-                  d = os.path.join(rdir, mip)
-                  os.makedirs(d, exist_ok=True)
-                  for fn in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]:
-                      shutil.copy2("resources/icon.png", os.path.join(d, fn))
-          if os.path.exists("resources/splash.png"):
-              d = os.path.join(rdir, "drawable")
-              os.makedirs(d, exist_ok=True)
-              shutil.copy2("resources/splash.png", os.path.join(d, "splash.png"))
-
-          print("PajoheshNegar v3.1 patch OK")
+          icon_path = "resources/icon.png"
+          if os.path.exists(icon_path):
+              try:
+                  from PIL import Image
+                  src = Image.open(icon_path).convert("RGBA")
+                  sizes = {
+                      "mipmap-mdpi": 48,
+                      "mipmap-hdpi": 72,
+                      "mipmap-xhdpi": 96,
+                      "mipmap-xxhdpi": 144,
+                      "mipmap-xxxhdpi": 192
+                  }
+                  rr = "android/app/src/main/res"
+                  for folder, px in sizes.items():
+                      od = os.path.join(rr, folder)
+                      os.makedirs(od, exist_ok=True)
+                      img = src.resize((px, px), Image.Resampling.LANCZOS)
+                      img.save(os.path.join(od, "ic_launcher.png"), "PNG")
+                      img.save(os.path.join(od, "ic_launcher_round.png"), "PNG")
+                      img.save(os.path.join(od, "ic_launcher_foreground.png"), "PNG")
+                  print("Icons generated")
+              except Exception as exc:
+                  print("Icon skip:", exc)
           EOF
           python3 patch_android.py
 
-      - name: Sync Capacitor assets
-        working-directory: project
-        run: npx cap sync android
-
-      - name: Prepare Release Keystore
+      - name: Prepare Release Keystore (Secrets or RSA-2048 Fallback)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          KS_PATH="$GITHUB_WORKSPACE/pajoheshnegar-release.jks"
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$KS_PATH"
-            echo "KS_PASS=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          RAW_B64="$(printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]')"
+          if [ -n "$RAW_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            printf '%s' "$RAW_B64" | base64 --decode > android/app/release.keystore
+            echo "STORE_PASS=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
             echo "KS_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-            echo "KEY_PASS=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_PASS=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
           else
             keytool -genkeypair -v \
-              -keystore "$KS_PATH" \
+              -keystore android/app/release.keystore \
               -alias pajoheshnegar \
               -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass PajoheshNegar2026! -keypass PajoheshNegar2026! \
-              -dname "CN=PajoheshNegar, OU=Mobile, O=Ehsan Shamsi, L=Tehran, S=Tehran, C=IR"
-            echo "KS_PASS=PajoheshNegar2026!" >> "$GITHUB_ENV"
+              -storepass pajohesh1234 -keypass pajohesh1234 \
+              -dname "CN=Ehsan Shamsi, OU=PajoheshNegar, O=PajoheshNegar, L=Tehran, S=Tehran, C=IR"
+            echo "STORE_PASS=pajohesh1234" >> "$GITHUB_ENV"
             echo "KS_ALIAS=pajoheshnegar" >> "$GITHUB_ENV"
-            echo "KEY_PASS=PajoheshNegar2026!" >> "$GITHUB_ENV"
+            echo "KEY_PASS=pajohesh1234" >> "$GITHUB_ENV"
           fi
-          echo "KS_PATH=$KS_PATH" >> "$GITHUB_ENV"
 
       - name: Build Signed Release APK
-        working-directory: project/android
+        working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon \
-            -Pandroid.injected.signing.store.file="$KS_PATH" \
-            -Pandroid.injected.signing.store.password="$KS_PASS" \
+          ./gradlew assembleRelease \
+            -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
+            -Pandroid.injected.signing.store.password="$STORE_PASS" \
             -Pandroid.injected.signing.key.alias="$KS_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASS"
 
-      - name: Rename Signed Release APK
+      - name: Rename Release APK
         run: |
-          cp project/android/app/build/outputs/apk/release/app-release.apk PajoheshNegar-v3.1-release.apk
-          ls -lh PajoheshNegar-v3.1-release.apk
+          mkdir -p dist
+          APK_SRC=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          cp "$APK_SRC" "dist/PajoheshNegar-v${VERSION_NAME}-release.apk"
+          ls -lh dist/
 
-      - name: Publish APK to GitHub Releases
+      - name: Publish Signed APK to GitHub Releases
         uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tag_name: v3.1-${{ github.run_number }}
-          name: PajoheshNegar v3.1 Release (Build #${{ github.run_number }})
+          tag_name: v3.2-${{ github.run_number }}
+          name: "پژوهش‌نگار | ScholarWrite Mobile v3.2 (Build ${{ github.run_number }})"
           body: |
-            پژوهش‌نگار | ScholarWrite Mobile v3.1 — نسخه امضاشده Release
-            - نام بسته: ir.ehsan.pajoheshnegar (versionCode 6 / versionName 3.1 / targetSdk 35)
-            - پژوهش‌نگار | ایده و تولید احسان شمسی
-          files: PajoheshNegar-v3.1-release.apk
+            نسخه ۳.۲ از اپلیکیشن پژوهش‌نگار.
+            سیستم لایسنس آنلاین (ماهانه ۱۹۹٬۰۰۰ تومان، دائمی ۸۹۹٬۰۰۰ تومان، تست ۷ روزه و هدیه دائمی)، دسترسی رایگان اولیه و قفل تک‌دستگاه با امکان نصب مجدد روی همان گوشی.
+            ایده و تولید احسان شمسی.
+          files: dist/PajoheshNegar-v3.2-release.apk
+          draft: false
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
