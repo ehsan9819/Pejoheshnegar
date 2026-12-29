@@ -1,4 +1,4 @@
-name: Build Signed Release APK — PajoheshNegar v3.3
+name: Build Signed Release APK — PajoheshNegar v3.4
 
 on:
   push:
@@ -10,8 +10,8 @@ permissions:
 
 env:
   APP_NAME: PajoheshNegar
-  VERSION_NAME: "3.3"
-  VERSION_CODE: "8"
+  VERSION_NAME: "3.4"
+  VERSION_CODE: "9"
   PACKAGE_ID: ir.ehsan.pajoheshnegar
   COMPILE_SDK: "35"
   TARGET_SDK: "35"
@@ -53,7 +53,7 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Inject Native Plugins, FileProvider, Icons & Version 3.3 (code 8)
+      - name: Inject Native Plugins, FileProvider, Icons & Version 3.4 (code 9)
         run: |
           cat << 'EOF' > patch_android.py
           import os, re, shutil
@@ -69,8 +69,8 @@ jobs:
           bg = "android/app/build.gradle"
           if os.path.exists(bg):
               t = open(bg, "r", encoding="utf-8").read()
-              t = re.sub(r"versionCode\s+\d+", "versionCode 8", t)
-              t = re.sub(r'versionName\s+"[^"]+"', 'versionName "3.3"', t)
+              t = re.sub(r"versionCode\s+\d+", "versionCode 9", t)
+              t = re.sub(r'versionName\s+"[^"]+"', 'versionName "3.4"', t)
               open(bg, "w", encoding="utf-8").write(t)
 
           pkg_dir = "android/app/src/main/java/ir/ehsan/pajoheshnegar"
@@ -203,13 +203,14 @@ jobs:
       - name: Publish Signed APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.3-${{ github.run_number }}
-          name: "پژوهش‌نگار | ScholarWrite Mobile v3.3 (Build ${{ github.run_number }})"
+          tag_name: v3.4-${{ github.run_number }}
+          name: "پژوهش‌نگار | ScholarWrite Mobile v3.4 (Build ${{ github.run_number }})"
           body: |
-            نسخه **v3.3** (`versionCode 8`) از اپلیکیشن **پژوهش‌نگار** (`${{ env.PACKAGE_ID }}`).
-            رفع فضای خالی صفحه اول در خروجی PDF اندروید، جریان پیوسته عنوان و چکیده از صفحه اول، وسط‌چین دقیق نویسندگان و حفظ کامل سیستم لایسنس آنلاین و دسترسی رایگان اولیه.
+            نسخه ۳.۴ از اپلیکیشن پژوهش‌نگار.
+            رفع خطای کاذب ارتباط با جمینی در بخش تولید کامل مقاله، جداسازی مدیریت خطای داخلی از خطای شبکه، اصلاح دکمه توقف نگارش و حفظ تمام اصلاحات پی‌دی‌اف و سیستم لایسنس آنلاین.
             ایده و تولید احسان شمسی.
-            آماده نصب و انتشار در کافه‌بازار و مایکت (`targetSdk 35`, `compileSdk 35`, `minSdk 24`).
-          files: dist/PajoheshNegar-v3.3-release.apk
+          files: dist/PajoheshNegar-v3.4-release.apk
           draft: false
           prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
